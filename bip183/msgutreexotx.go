@@ -140,16 +140,22 @@ func (msg *MsgUtreexoTx) BtcEncode(w io.Writer, pver uint32, enc wire.MessageEnc
 		return err
 	}
 
-	// Go through the TxIns and mark the ones that are not confirmed with a 1 in the LSB.
-	for i := range msg.TxIn {
-		msg.TxIn[i].PreviousOutPoint.Index <<= 1
+	// Go through the TxIns and mark the ones that are not confirmed with a 1 in
+	// the LSB. The marks go on copies of the TxIns: the message's own are often
+	// those of another transaction, such as the mempool's, and must not change.
+	tx := msg.MsgTx
+	tx.TxIn = make([]*wire.TxIn, len(msg.TxIn))
+	for i, txIn := range msg.TxIn {
+		marked := *txIn
+		marked.PreviousOutPoint.Index <<= 1
 		if msg.LeafDatas[i].IsUnconfirmed() {
-			msg.TxIn[i].PreviousOutPoint.Index |= 1
+			marked.PreviousOutPoint.Index |= 1
 		}
+		tx.TxIn[i] = &marked
 	}
 
 	// Encode the msgTx.
-	err = msg.MsgTx.BtcEncode(w, pver, enc)
+	err = tx.BtcEncode(w, pver, enc)
 	if err != nil {
 		return err
 	}
